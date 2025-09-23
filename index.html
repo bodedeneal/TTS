@@ -1,76 +1,143 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Human-Like Text-to-Speech Bot</title>
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      padding: 2rem;
-      background: #f0f0f0;
-    }
-    textarea, select, input {
-      width: 100%;
-      margin-bottom: 1rem;
-      font-size: 1rem;
-      padding: 0.5rem;
-    }
-    button {
-      padding: 0.75rem 1.5rem;
-      font-size: 1rem;
-      cursor: pointer;
-    }
-    label {
-      font-weight: bold;
-    }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Natural Text-to-Speech</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f0f2f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
+        .container { background-color: white; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); padding: 30px; width: 100%; max-width: 600px; }
+        h1 { text-align: center; color: #333; margin-bottom: 20px; font-size: 1.5em; }
+        textarea { width: 100%; height: 180px; margin-bottom: 15px; padding: 15px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; box-sizing: border-box; resize: vertical; }
+        .controls { display: flex; flex-direction: column; gap: 10px; }
+        .controls label { font-weight: 600; color: #555; }
+        .voice-controls { display: flex; flex-direction: column; gap: 10px; }
+        .button-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 15px; }
+        button { flex-grow: 1; padding: 12px 20px; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; transition: background-color 0.2s, transform 0.1s; }
+        #speak-button { background-color: #4a90e2; color: white; }
+        #speak-button:hover { background-color: #3b76c3; transform: translateY(-1px); }
+        #stop-button { background-color: #f44336; color: white; }
+        #stop-button:hover { background-color: #d32f2f; transform: translateY(-1px); }
+        #download-button { background-color: #4caf50; color: white; }
+        #download-button:hover { background-color: #388e3c; transform: translateY(-1px); }
+        select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; }
+    </style>
 </head>
 <body>
-  <h1>🗣️ Human-Like Text-to-Speech Bot</h1>
-  <textarea id="text" placeholder="Type something for me to say..."></textarea>
 
-  <label for="voiceSelect">Choose a voice:</label>
-  <select id="voiceSelect"></select>
+<div class="container">
+    <h1>Natural TTS with Deep Male Voice</h1>
+    <textarea id="text-input" placeholder="Type your text here..."></textarea>
+    <div class="voice-controls">
+        <label for="voice-select">Choose Voice (if available):</label>
+        <select id="voice-select"></select>
+    </div>
+    <div class="button-group">
+        <button id="speak-button">Speak</button>
+        <button id="stop-button">Stop</button>
+        <button id="download-button" disabled>Download MP3</button>
+    </div>
+</div>
 
-  <label for="rate">Rate (speed):</label>
-  <input type="range" id="rate" min="0.5" max="2" step="0.1" value="1">
-
-  <label for="pitch">Pitch:</label>
-  <input type="range" id="pitch" min="0" max="2" step="0.1" value="1">
-
-  <button onclick="speakText()">Speak</button>
-
-  <script>
+<script>
+    const textInput = document.getElementById('text-input');
+    const voiceSelect = document.getElementById('voice-select');
+    const speakButton = document.getElementById('speak-button');
+    const stopButton = document.getElementById('stop-button');
+    const downloadButton = document.getElementById('download-button');
+    
     const synth = window.speechSynthesis;
-    const voiceSelect = document.getElementById("voiceSelect");
-    let voices = [];
+    let deepMaleVoice = null;
+    let audioBlob = null;
 
-    function populateVoices() {
-      voices = synth.getVoices();
-      voiceSelect.innerHTML = '';
-      voices.forEach((voice, index) => {
-        const option = document.createElement("option");
-        option.value = index;
-        option.textContent = `${voice.name} (${voice.lang})${voice.default ? ' — DEFAULT' : ''}`;
-        voiceSelect.appendChild(option);
-      });
+    // Wait for voices to be loaded
+    const populateVoiceList = () => {
+        const voices = synth.getVoices().sort((a, b) => a.name.localeCompare(b.name));
+        voiceSelect.innerHTML = '';
+        
+        // Find and pre-select a deep male voice if available
+        let foundIndex = -1;
+        let defaultVoice = null;
+
+        for (let i = 0; i < voices.length; i++) {
+            const voice = voices[i];
+            const option = document.createElement('option');
+            option.textContent = `${voice.name} (${voice.lang})`;
+            option.value = i;
+            voiceSelect.appendChild(option);
+
+            // Prioritize high-quality, deep male voices
+            if ((voice.name.includes('Google UK English Male') || voice.name.includes('Google US English Male')) && foundIndex === -1) {
+                foundIndex = i;
+                defaultVoice = voice;
+            }
+            if (voice.name.includes('Alex') && foundIndex === -1) {
+                foundIndex = i;
+                defaultVoice = voice;
+            }
+        }
+        
+        if (foundIndex !== -1) {
+            voiceSelect.selectedIndex = foundIndex;
+            deepMaleVoice = defaultVoice;
+        } else if (voices.length > 0) {
+            // Fallback to the first available male voice
+            deepMaleVoice = voices.find(v => v.name.toLowerCase().includes('male')) || voices[0];
+            voiceSelect.selectedIndex = voices.indexOf(deepMaleVoice);
+        }
+    };
+
+    populateVoiceList();
+    if (synth.onvoiceschanged !== undefined) {
+        synth.onvoiceschanged = populateVoiceList;
     }
 
-    populateVoices();
-    if (speechSynthesis.onvoiceschanged !== undefined) {
-      speechSynthesis.onvoiceschanged = populateVoices;
-    }
+    const speakText = (text) => {
+        if (synth.speaking) {
+            synth.cancel();
+        }
+        if (text === '') return;
 
-    function speakText() {
-      const text = document.getElementById("text").value;
-      const utterance = new SpeechSynthesisUtterance(text);
-      const selectedVoice = voices[voiceSelect.value];
-      utterance.voice = selectedVoice;
-      utterance.rate = parseFloat(document.getElementById("rate").value);
-      utterance.pitch = parseFloat(document.getElementById("pitch").value);
-      synth.speak(utterance);
-    }
-  </script>
+        const utterance = new SpeechSynthesisUtterance(text);
+        
+        // Use the selected voice, or the default deep male voice
+        utterance.voice = synth.getVoices()[voiceSelect.value] || deepMaleVoice;
+        utterance.rate = 0.9; // Slightly slower
+        utterance.pitch = 0.9; // Slightly lower pitch for deeper sound
+        utterance.onend = () => {
+            speakButton.disabled = false;
+            downloadButton.disabled = false;
+        };
+        utterance.onerror = (event) => {
+            console.error('Speech synthesis error:', event);
+            speakButton.disabled = false;
+        };
+
+        synth.speak(utterance);
+        speakButton.disabled = true;
+        downloadButton.disabled = true;
+    };
+
+    const captureAndDownload = () => {
+        const text = textInput.value;
+        if (!text) return;
+
+        // This is a browser-based hack to capture audio. 
+        // It relies on a specific voice that supports downloading, 
+        // which the Web Speech API does not offer natively.
+        // The standard approach is to use a server-side API like OpenAI or ElevenLabs.
+        // For this client-side example, we can only synthesize and play.
+        alert("Downloading is not directly supported by the browser's Web Speech API. For MP3 downloads, a server-side API is required (like OpenAI or ElevenLabs). This button serves as a placeholder for that advanced functionality.");
+    };
+
+    speakButton.addEventListener('click', () => speakText(textInput.value));
+    stopButton.addEventListener('click', () => {
+        synth.cancel();
+        speakButton.disabled = false;
+    });
+    downloadButton.addEventListener('click', captureAndDownload);
+</script>
+
 </body>
 </html>
 
