@@ -9,33 +9,47 @@
         .container { background-color: white; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); padding: 30px; width: 100%; max-width: 600px; }
         h1 { text-align: center; color: #333; margin-bottom: 20px; font-size: 1.5em; }
         textarea { width: 100%; height: 180px; margin-bottom: 15px; padding: 15px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; box-sizing: border-box; resize: vertical; }
-        .controls { display: flex; flex-direction: column; gap: 10px; }
-        .controls label { font-weight: 600; color: #555; }
-        .voice-controls { display: flex; flex-direction: column; gap: 10px; }
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 15px; }
+        .control-group { display: flex; flex-direction: column; }
+        .control-group label { font-weight: 600; color: #555; margin-bottom: 5px; }
+        .control-group input[type="range"] { width: 100%; }
+        .control-group input[type="range"]::-webkit-slider-thumb { background-color: #4a90e2; }
+        .voice-controls select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; }
         .button-group { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 15px; }
         button { flex-grow: 1; padding: 12px 20px; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; transition: background-color 0.2s, transform 0.1s; }
         #speak-button { background-color: #4a90e2; color: white; }
         #speak-button:hover { background-color: #3b76c3; transform: translateY(-1px); }
         #stop-button { background-color: #f44336; color: white; }
         #stop-button:hover { background-color: #d32f2f; transform: translateY(-1px); }
-        #download-button { background-color: #4caf50; color: white; }
-        #download-button:hover { background-color: #388e3c; transform: translateY(-1px); }
-        select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; }
+        #download-button { background-color: #ccc; color: #666; cursor: not-allowed; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h1>Natural TTS with Deep Male Voice</h1>
-    <textarea id="text-input" placeholder="Type your text here..."></textarea>
+    <h1>More Natural-Sounding TTS</h1>
+    <textarea id="text-input" placeholder="Type your text here. Try adding commas for natural pauses, and varying sentence length for a more human feel."></textarea>
+    
     <div class="voice-controls">
-        <label for="voice-select">Choose Voice (if available):</label>
+        <label for="voice-select">Select a voice:</label>
         <select id="voice-select"></select>
     </div>
+
+    <div class="controls">
+        <div class="control-group">
+            <label for="rate-control">Rate: <span id="rate-value">0.9</span></label>
+            <input type="range" id="rate-control" min="0.5" max="2" step="0.1" value="0.9">
+        </div>
+        <div class="control-group">
+            <label for="pitch-control">Pitch: <span id="pitch-value">1.0</span></label>
+            <input type="range" id="pitch-control" min="0" max="2" step="0.1" value="1.0">
+        </div>
+    </div>
+    
     <div class="button-group">
         <button id="speak-button">Speak</button>
         <button id="stop-button">Stop</button>
-        <button id="download-button" disabled>Download MP3</button>
+        <button id="download-button" disabled>Download Audio</button>
     </div>
 </div>
 
@@ -45,45 +59,48 @@
     const speakButton = document.getElementById('speak-button');
     const stopButton = document.getElementById('stop-button');
     const downloadButton = document.getElementById('download-button');
+    const rateControl = document.getElementById('rate-control');
+    const pitchControl = document.getElementById('pitch-control');
+    const rateValue = document.getElementById('rate-value');
+    const pitchValue = document.getElementById('pitch-value');
     
     const synth = window.speechSynthesis;
-    let deepMaleVoice = null;
-    let audioBlob = null;
+    let availableVoices = [];
 
-    // Wait for voices to be loaded
+    // Prioritize high-quality English voices
+    const priorityVoices = ["Google UK English Male", "Google US English Male", "Samantha", "Alex", "Daniel", "Microsoft Mark", "Microsoft David"];
+    
     const populateVoiceList = () => {
-        const voices = synth.getVoices().sort((a, b) => a.name.localeCompare(b.name));
+        availableVoices = synth.getVoices().sort((a, b) => a.name.localeCompare(b.name));
         voiceSelect.innerHTML = '';
         
-        // Find and pre-select a deep male voice if available
-        let foundIndex = -1;
-        let defaultVoice = null;
+        // Populate a set of prioritized voices
+        const priorityOptions = new Set();
 
-        for (let i = 0; i < voices.length; i++) {
-            const voice = voices[i];
-            const option = document.createElement('option');
-            option.textContent = `${voice.name} (${voice.lang})`;
-            option.value = i;
-            voiceSelect.appendChild(option);
+        priorityVoices.forEach(name => {
+            const voice = availableVoices.find(v => v.name === name);
+            if (voice) {
+                const option = document.createElement('option');
+                option.textContent = `${voice.name} (${voice.lang})`;
+                option.value = voice.name;
+                voiceSelect.appendChild(option);
+                priorityOptions.add(voice.name);
+            }
+        });
 
-            // Prioritize high-quality, deep male voices
-            if ((voice.name.includes('Google UK English Male') || voice.name.includes('Google US English Male')) && foundIndex === -1) {
-                foundIndex = i;
-                defaultVoice = voice;
+        // Add the rest of the English voices
+        availableVoices.forEach(voice => {
+            if (voice.lang.startsWith('en') && !priorityOptions.has(voice.name)) {
+                const option = document.createElement('option');
+                option.textContent = `${voice.name} (${voice.lang})`;
+                option.value = voice.name;
+                voiceSelect.appendChild(option);
             }
-            if (voice.name.includes('Alex') && foundIndex === -1) {
-                foundIndex = i;
-                defaultVoice = voice;
-            }
-        }
-        
-        if (foundIndex !== -1) {
-            voiceSelect.selectedIndex = foundIndex;
-            deepMaleVoice = defaultVoice;
-        } else if (voices.length > 0) {
-            // Fallback to the first available male voice
-            deepMaleVoice = voices.find(v => v.name.toLowerCase().includes('male')) || voices[0];
-            voiceSelect.selectedIndex = voices.indexOf(deepMaleVoice);
+        });
+
+        // Select the first prioritized voice
+        if (voiceSelect.options.length > 0) {
+            voiceSelect.value = priorityVoices.find(name => priorityOptions.has(name)) || voiceSelect.options[0].value;
         }
     };
 
@@ -92,21 +109,19 @@
         synth.onvoiceschanged = populateVoiceList;
     }
 
-    const speakText = (text) => {
+    const speakText = () => {
         if (synth.speaking) {
             synth.cancel();
         }
-        if (text === '') return;
+        if (textInput.value.trim() === '') return;
 
-        const utterance = new SpeechSynthesisUtterance(text);
+        const utterance = new SpeechSynthesisUtterance(textInput.value);
+        utterance.voice = availableVoices.find(voice => voice.name === voiceSelect.value);
+        utterance.rate = parseFloat(rateControl.value);
+        utterance.pitch = parseFloat(pitchControl.value);
         
-        // Use the selected voice, or the default deep male voice
-        utterance.voice = synth.getVoices()[voiceSelect.value] || deepMaleVoice;
-        utterance.rate = 0.9; // Slightly slower
-        utterance.pitch = 0.9; // Slightly lower pitch for deeper sound
         utterance.onend = () => {
             speakButton.disabled = false;
-            downloadButton.disabled = false;
         };
         utterance.onerror = (event) => {
             console.error('Speech synthesis error:', event);
@@ -115,27 +130,25 @@
 
         synth.speak(utterance);
         speakButton.disabled = true;
-        downloadButton.disabled = true;
     };
 
-    const captureAndDownload = () => {
-        const text = textInput.value;
-        if (!text) return;
-
-        // This is a browser-based hack to capture audio. 
-        // It relies on a specific voice that supports downloading, 
-        // which the Web Speech API does not offer natively.
-        // The standard approach is to use a server-side API like OpenAI or ElevenLabs.
-        // For this client-side example, we can only synthesize and play.
-        alert("Downloading is not directly supported by the browser's Web Speech API. For MP3 downloads, a server-side API is required (like OpenAI or ElevenLabs). This button serves as a placeholder for that advanced functionality.");
-    };
-
-    speakButton.addEventListener('click', () => speakText(textInput.value));
+    speakButton.addEventListener('click', speakText);
     stopButton.addEventListener('click', () => {
         synth.cancel();
         speakButton.disabled = false;
     });
-    downloadButton.addEventListener('click', captureAndDownload);
+
+    rateControl.addEventListener('input', () => {
+        rateValue.textContent = rateControl.value;
+    });
+
+    pitchControl.addEventListener('input', () => {
+        pitchValue.textContent = pitchControl.value;
+    });
+
+    downloadButton.addEventListener('click', () => {
+        alert("Audio downloading requires a backend server or external API (like ElevenLabs or OpenAI) and is not possible with this free, client-side approach. The voices are provided by your browser and operating system.");
+    });
 </script>
 
 </body>
